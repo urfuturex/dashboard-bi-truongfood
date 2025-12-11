@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  dashboard-api:
+    build: .
+    container_name: dashboard-api
+    ports:
+      - "5000:5000"
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=odoo
+      - DB_USER=odoo
+      - DB_PASSWORD=odoo
+    networks:
+      - default
+    depends_on:
+      - db
+    restart: unless-stopped
+
+networks:
+  default:
+    external: true
+    name: bridge  # Use the same bridge network as db container

@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Analytics Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="realtime-connector.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <img src="truongfoods-logo.png" alt="Trường Foods" class="logo">
+                <div class="header-text">Dashboard</div>
+                <div id="connectionStatus" class="connection-status">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">Checking...</span>
+                </div>
+            </div>
+            
+            <div class="nav-tabs">
+                <button class="nav-tab active" data-page="page1">Sales Overview</button>
+                <button class="nav-tab" data-page="page2">Pipeline & Forecast</button>
+                <button class="nav-tab" data-page="page3">Sales Performance</button>
+                <button class="nav-tab" data-page="page4">Lead Quality</button>
+                <button class="nav-tab" data-page="page5">Product Performance</button>
+            </div>
+
+            <!-- Odoo Connection Controls -->
+            <div class="odoo-controls">
+                <button id="loadFromOdoo" class="btn-load-odoo">
+                    <span class="btn-icon">🔄</span>
+                    Load from Odoo
+                </button>
+                <label class="auto-refresh-toggle">
+                    <input type="checkbox" id="autoRefresh" checked>
+                    <span>Auto-refresh (30s)</span>
+                </label>
+                <div id="lastUpdate" class="last-update">Never updated</div>
+            </div>
+
+            <!-- Filters for Page 1 -->
+            <div id="filters-page1" class="filters-section">
+                <div class="filter-title">Filters</div>
+                <div class="filter-item">
+                    <label class="filter-label">Date From</label>
+                    <input type="date" id="dateFrom" value="2025-12-01">
+                </div>
+                <div class="filter-item">
+                    <label class="filter-label">Date To</label>
+                    <input type="date" id="dateTo" value="2025-12-31">
+                </div>
+                <div class="filter-item">
+                    <label class="filter-label">Sales Person</label>
+                    <select id="salesperson">
+                        <option value="">Tất cả</option>
+                        <option value="Đỗ Tiến Toàn">Đỗ Tiến Toàn</option>
+                        <option value="Nguyễn Xuân Hiếu">Nguyễn Xuân Hiếu</option>
+                        <option value="Nguyễn Quỳnh Nga">Nguyễn Quỳnh Nga</option>
+                        <option value="Trần Thị Khánh Huyền">Trần Thị Khánh Huyền</option>
+                        <option value="Đậu Khánh Linh">Đậu Khánh Linh</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label class="filter-label">Customer</label>
+                    <select id="customer">
+                        <option value="">Tất cả</option>
+                        <option value="MiniStop 73 Thái Hà">MiniStop 73 Thái Hà</option>
+                        <option value="GS25 90 Hoàng Cầu">GS25 90 Hoàng Cầu</option>
+                        <option value="Circle K 12 Yên Lãng">Circle K 12 Yên Lãng</option>
+                        <option value="Winmart">Winmart</option>
+                        <option value="Tạp hoá 25 Yên Phụ">Tạp hoá 25 Yên Phụ</option>
+                        <option value="Fuji Mart">Fuji Mart</option>
+                    </select>
+                </div>
+                <button class="btn-reset" onclick="resetFilters()">Reset</button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Page 1: Sales Overview -->
+            <div id="page1" class="page active">
+                <div class="page-title">Sales Overview</div>
+                
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Revenue</div>
+                        <div class="kpi-value" id="kpi-revenue">0</div>
+                        <div class="kpi-change">+15% from last month</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Orders</div>
+                        <div class="kpi-value" id="kpi-orders">0</div>
+                        <div class="kpi-change">Current</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Average Order Value</div>
+                        <div class="kpi-value" id="kpi-aov">0M</div>
+                        <div class="kpi-change">Average</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Top Customer</div>
+                        <div class="kpi-value" id="kpi-top-customer">-</div>
+                        <div class="kpi-change" id="kpi-top-customer-value">0</div>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Revenue Over Time</div>
+                        <div class="chart-canvas">
+                            <canvas id="revenueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Revenue by Salesperson</div>
+                        <div class="chart-canvas">
+                            <canvas id="salespersonChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Order Status Distribution</div>
+                        <div class="chart-canvas">
+                            <canvas id="statusChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Top Customers</div>
+                        <div class="chart-canvas">
+                            <canvas id="topCustomersChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Orders List</div>
+                        <div class="table-container">
+                            <table id="ordersTable">
+                                <thead>
+                                    <tr>
+                                        <th>Order ID</th>
+                                        <th>Date</th>
+                                        <th>Customer</th>
+                                        <th>Salesperson</th>
+                                        <th>Total</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordersTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page 2: Pipeline & Forecast -->
+            <div id="page2" class="page">
+                <div class="page-title">Pipeline &amp; Forecast</div>
+                
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Pipeline Value</div>
+                        <div class="kpi-value" id="kpi-pipeline-total">0M</div>
+                        <div class="kpi-change">All opportunities</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Won Opportunities</div>
+                        <div class="kpi-value" id="kpi-won-count">0</div>
+                        <div class="kpi-change" id="kpi-won-value">0M</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Conversion Rate</div>
+                        <div class="kpi-value" id="kpi-conversion-rate">0%</div>
+                        <div class="kpi-change">Lead → Won</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Average Probability</div>
+                        <div class="kpi-value" id="kpi-avg-probability">0%</div>
+                        <div class="kpi-change">Weighted</div>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Opportunities by Stage (Funnel)</div>
+                        <div class="chart-canvas">
+                            <canvas id="funnelChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Pipeline Value by Stage</div>
+                        <div class="chart-canvas">
+                            <canvas id="stageValueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Pipeline by Salesperson</div>
+                        <div class="chart-canvas">
+                            <canvas id="salespersonPipelineChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Opportunity Details</div>
+                        <div class="table-container">
+                            <table id="leadsTable">
+                                <thead>
+                                    <tr>
+                                        <th>Company</th>
+                                        <th>Stage</th>
+                                        <th>Probability</th>
+                                        <th>Expected Revenue</th>
+                                        <th>Salesperson</th>
+                                        <th>Priority</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leadsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page 3: Sales Performance -->
+            <div id="page3" class="page">
+                <div class="page-title">Sales Performance</div>
+                
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Revenue</div>
+                        <div class="kpi-value" id="kpi-perf-revenue">0M</div>
+                        <div class="kpi-change">From orders</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Win Rate</div>
+                        <div class="kpi-value" id="kpi-win-rate">0%</div>
+                        <div class="kpi-change">Won/Total opportunities</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Average Order Value</div>
+                        <div class="kpi-value" id="kpi-perf-aov">0M</div>
+                        <div class="kpi-change">Average</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Opportunities</div>
+                        <div class="kpi-value" id="kpi-total-opportunities">0</div>
+                        <div class="kpi-change">Lead + Won</div>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="chart-container">
+                        <div class="chart-title">Revenue by Salesperson</div>
+                        <div class="chart-canvas">
+                            <canvas id="perfRevenueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Win vs Lost</div>
+                        <div class="chart-canvas">
+                            <canvas id="winLostChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Detailed Performance by Salesperson</div>
+                        <div class="table-container">
+                            <table id="perfTable">
+                                <thead>
+                                    <tr>
+                                        <th>Salesperson</th>
+                                        <th>Revenue</th>
+                                        <th>Orders</th>
+                                        <th>Won</th>
+                                        <th>Lost</th>
+                                        <th>Win Rate</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="perfTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page 4: Lead Quality -->
+            <div id="page4" class="page">
+                <div class="page-title">Lead Quality &amp; Conversion</div>
+                
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Leads</div>
+                        <div class="kpi-value" id="kpi-total-leads">0</div>
+                        <div class="kpi-change">Open opportunities</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">High Priority Leads (%)</div>
+                        <div class="kpi-value" id="kpi-high-priority">0%</div>
+                        <div class="kpi-change">Priority level</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Conversion Rate</div>
+                        <div class="kpi-value" id="kpi-lead-conversion">0%</div>
+                        <div class="kpi-change">Lead → Won</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Average Value</div>
+                        <div class="kpi-value" id="kpi-avg-lead-value">0M</div>
+                        <div class="kpi-change">Per Lead</div>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="chart-container">
+                        <div class="chart-title">Leads by Priority</div>
+                        <div class="chart-canvas">
+                            <canvas id="priorityChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Leads by Company</div>
+                        <div class="chart-canvas">
+                            <canvas id="companyChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Lead Details</div>
+                        <div class="table-container">
+                            <table id="leadQualityTable">
+                                <thead>
+                                    <tr>
+                                        <th>Company</th>
+                                        <th>Priority</th>
+                                        <th>Expected Revenue</th>
+                                        <th>Probability</th>
+                                        <th>Salesperson</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leadQualityTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Page 5: Product Performance -->
+            <div id="page5" class="page">
+                <div class="page-title">Product Performance</div>
+                
+                <div class="kpi-row">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Product Revenue</div>
+                        <div class="kpi-value" id="kpi-product-revenue">0M</div>
+                        <div class="kpi-change">From all products</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Qty Sold</div>
+                        <div class="kpi-value" id="kpi-total-qty">0</div>
+                        <div class="kpi-change">Products</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Best Selling Product</div>
+                        <div class="kpi-value" id="kpi-top-product">-</div>
+                        <div class="kpi-change" id="kpi-top-product-qty">0 orders</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Average Inventory</div>
+                        <div class="kpi-value" id="kpi-avg-inventory">0</div>
+                        <div class="kpi-change">Products</div>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div class="chart-container">
+                        <div class="chart-title">Top 8 Best Selling Products</div>
+                        <div class="chart-canvas">
+                            <canvas id="topProductsChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <div class="chart-title">Revenue by Product</div>
+                        <div class="chart-canvas">
+                            <canvas id="productRevenueChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-container full-width">
+                        <div class="chart-title">Product Information &amp; Inventory</div>
+                        <div class="table-container">
+                            <table id="productsTable">
+                                <thead>
+                                    <tr>
+                                        <th>Product Name</th>
+                                        <th>Price</th>
+                                        <th>Qty Sold</th>
+                                        <th>Revenue</th>
+                                        <th>Inventory</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="productsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Sales Data
+        let salesData = [
+            {id: "S00012", date: "2025-12-11", customer: "MiniStop 73 Thái Hà", salesperson: "Trần Thị Khánh Huyền", total: 18700000, status: "Đơn bán hàng"},
+            {id: "S00011", date: "2025-12-11", customer: "GS25 90 Hoàng Cầu", salesperson: "Nguyễn Xuân Hiếu", total: 8140000, status: "Đơn bán hàng"},
+            {id: "S00010", date: "2025-12-11", customer: "Circle K 12 Yên Lãng", salesperson: "Nguyễn Quỳnh Nga", total: 11000000, status: "Đơn bán hàng"},
+            {id: "S00009", date: "2025-12-11", customer: "Tạp hoá 62 Nguyễn Biểu", salesperson: "Đỗ Tiến Toàn", total: 13530000, status: "Đơn bán hàng"},
+            {id: "S00008", date: "2025-12-11", customer: "Tạp hoá 12 Mỹ Đình", salesperson: "Đỗ Tiến Toàn", total: 14190000, status: "Đơn bán hàng"},
+            {id: "S00007", date: "2025-12-11", customer: "Circle K 31 Hoàng Cầu", salesperson: "Đậu Khánh Linh", total: 47792800, status: "Đơn bán hàng"},
+            {id: "S00006", date: "2025-12-11", customer: "Tạp hoá 25 Yên Phụ", salesperson: "Nguyễn Quỳnh Nga", total: 39429500, status: "Đơn bán hàng"},
+            {id: "S00004", date: "2025-12-05", customer: "Fuji Mart", salesperson: "Trần Thị Khánh Huyền", total: 11000000, status: "Báo giá"},
+            {id: "S00003", date: "2025-12-04", customer: "Winmart", salesperson: "Nguyễn Xuân Hiếu", total: 28050000, status: "Đơn bán hàng"},
+            {id: "S00002", date: "2025-12-04", customer: "Winmart", salesperson: "Đỗ Tiến Toàn", total: 56100000, status: "Đơn bán hàng"}
+        ];
+
+        // Leads/Pipeline Data
+        let leadsData = [
+            {stage: "New Lead", probability: 95.45, status: "Đang chờ", opportunity: "Nhập hàng tháng 12", revenue: 20000000, company: "Circle K 82 Tạ Quang Bửu", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Nhập đơn hàng đầu tiên", revenue: 30000000, company: "Circle K Hoàng Đạo Thuý", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 95.45, status: "Đang chờ", opportunity: "Nhập hàng tháng 12", revenue: 7000000, company: "Tạp hoá 87 Cầu Giấy", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Nhập hàng tháng 12", revenue: 10000000, company: "Tạp hoá 128 Nguyễn Trãi", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 80.00, status: "Đang chờ", opportunity: "Agami Mart", revenue: 0, company: "", priority: "Cao", salesperson: "Nguyễn Quỳnh Nga"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Thaihoa Mart", revenue: 10000000, company: "", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Tạp hoá 52 Đường Láng", revenue: 6000000, company: "", priority: "Phương tiện", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Nhập hàng tháng 12", revenue: 0, company: "GS25 Nguyễn Ngọc Vũ", priority: "Thấp", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Circle K 87 Nguyễn Khang", revenue: 0, company: "Circle K 87 Nguyễn Khang", priority: "Thấp", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "New Lead", probability: 91.67, status: "Đang chờ", opportunity: "Nhập hàng mới", revenue: 0, company: "Tạp hoá 87 Võ Chí Công", priority: "Thấp", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Contacted", probability: 91.67, status: "Đang chờ", opportunity: "Lotte Mart nhập hàng", revenue: 100000000, company: "Lotte Mart", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Contacted", probability: 95.45, status: "Đang chờ", opportunity: "Happy Mart", revenue: 15000000, company: "", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Contacted", probability: 95.45, status: "Đang chờ", opportunity: "Circle K nhập hàng", revenue: 50000000, company: "Circle K chi nhánh Xã Đàn", priority: "Phương tiện", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Quotation", probability: 91.67, status: "Đang chờ", opportunity: "GS 25 muốn liên hệ hợp tác", revenue: 200000000, company: "GS 25", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Quotation", probability: 91.67, status: "Đang chờ", opportunity: "K Mart", revenue: 20000000, company: "K Mart", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Negotiation", probability: 100.00, status: "Đạt", opportunity: "Tạp hoá 66 Khương Đình", revenue: 20000000, company: "Tạp hoá 66 Khương Đình", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Negotiation", probability: 100.00, status: "Đạt", opportunity: "Winmart muốn mua mỗi loại số lượng 50", revenue: 25500000, company: "Winmart", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Won", probability: 95.45, status: "Đang chờ", opportunity: "Tạp hoá 25 Láng", revenue: 30000000, company: "Tạp hoá 25 Láng", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Won", probability: 91.67, status: "Đang chờ", opportunity: "Fuji Mart", revenue: 20000000, company: "", priority: "Rất cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Won", probability: 91.67, status: "Đang chờ", opportunity: "Go Market muốn nhập thử đơn hàng đầu tiên", revenue: 50000000, company: "", priority: "Cao", salesperson: "Đỗ Tiến Toàn"},
+            {stage: "Lost", probability: 91.67, status: "Đang chờ", opportunity: "Tạp hoá 27A Khâm Thiên", revenue: 1000000, company: "Tạp hoá 27A Khâm Thiên", priority: "Thấp", salesperson: "Đỗ Tiến Toàn"}
+        ];
+
+        // Product Data
+        let productsData = [
+            {name: "Thịt chua Vị Truyền thống", price: 100000, qty_sold: 483, inventory: 9900},
+            {name: "Thịt chua Vị Tỏi ớt", price: 100000, qty_sold: 484, inventory: 9900},
+            {name: "Nem sợi", price: 90000, qty_sold: 185, inventory: 9900},
+            {name: "Cá thính Trường Foods", price: 160000, qty_sold: 191, inventory: 9900},
+            {name: "Mỳ gạo A Mế", price: 60000, qty_sold: 203, inventory: 99900},
+            {name: "Nem Chua Đổi Mới", price: 120000, qty_sold: 118, inventory: 10000},
+            {name: "Thính A Mế", price: 42000, qty_sold: 54, inventory: 100000},
+            {name: "Thịt Muối Trường Foods", price: 180000, qty_sold: 53, inventory: 10000},
+            {name: "Thịt chua Bì sần sật", price: 150000, qty_sold: 55, inventory: 10000},
+            {name: "Thịt chua Heo ăn chay", price: 145000, qty_sold: 69, inventory: 10000},
+            {name: "Thịt chua Hương Mường", price: 150000, qty_sold: 40, inventory: 10000},
+            {name: "Thịt chua vị Hạt rừng", price: 100000, qty_sold: 53, inventory: 10000},
+            {name: "Thịt chua Ống nứa", price: 140000, qty_sold: 27, inventory: 10000}
+        ];
+
+        let filteredData = [...salesData];
+        let filteredLeads = [...leadsData];
+        let charts = {};
+
+        // Format currency
+        function formatCurrency(value) {
+            return (value / 1000000).toFixed(1) + 'M';
+        }
+
+        // Format date
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('vi-VN');
+        }
+
+        // Filter data
+        function filterData() {
+            const dateFrom = document.getElementById('dateFrom').value;
+            const dateTo = document.getElementById('dateTo').value;
+            const salesperson = document.getElementById('salesperson').value;
+            const customer = document.getElementById('customer').value;
+
+            // Filter sales data
+            filteredData = salesData.filter(order => {
+                return order.date >= dateFrom && 
+                       order.date <= dateTo && 
+                       (!salesperson || order.salesperson === salesperson) &&
+                       (!customer || order.customer === customer);
+            });
+
+            // Filter leads data (no date filter for leads)
+            filteredLeads = leadsData.filter(lead => {
+                return (!salesperson || lead.salesperson === salesperson);
+            });
+
+            updateDashboard();
+        }
+
+        // Update KPIs
+        function updateKPIs() {
+            console.log('📊 updateKPIs - Total salesData:', salesData.length, 'Filtered:', filteredData.length);
+            const totalRevenue = filteredData.reduce((sum, order) => sum + order.total, 0);
+            const totalOrders = filteredData.length;
+            const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+
+            document.getElementById('kpi-revenue').textContent = formatCurrency(totalRevenue);
+            document.getElementById('kpi-orders').textContent = totalOrders;
+            document.getElementById('kpi-aov').textContent = formatCurrency(avgOrderValue);
+
+            // Calculate growth rate (so sánh nửa đầu vs nửa sau của period)
+            const sortedData = [...filteredData].sort((a, b) => new Date(a.date) - new Date(b.date));
+            const midPoint = Math.floor(sortedData.length / 2);
+            const firstHalf = sortedData.slice(0, midPoint);
+            const secondHalf = sortedData.slice(midPoint);
+            const firstHalfRevenue = firstHalf.reduce((sum, order) => sum + order.total, 0);
+            const secondHalfRevenue = secondHalf.reduce((sum, order) => sum + order.total, 0);
+            const growthRate = firstHalfRevenue > 0 ? ((secondHalfRevenue - firstHalfRevenue) / firstHalfRevenue * 100) : 0;
+            const growthText = growthRate >= 0 ? `+${growthRate.toFixed(1)}%` : `${growthRate.toFixed(1)}%`;
+            document.querySelector('.kpi-card:first-child .kpi-change').textContent = growthText + ' vs previous';
+
+            // Top customer
+            const customerTotals = {};
+            filteredData.forEach(order => {
+                customerTotals[order.customer] = (customerTotals[order.customer] || 0) + order.total;
+            });
+            const topCustomer = Object.entries(customerTotals).sort((a, b) => b[1] - a[1])[0];
+            if (topCustomer) {
+                const customerName = topCustomer[0].length > 25 ? topCustomer[0].substring(0, 25) + '...' : topCustomer[0];
+                document.getElementById('kpi-top-customer').textContent = customerName;
+                document.getElementById('kpi-top-customer-value').textContent = formatCurrency(topCustomer[1]);
+            }
+        }
+
+        // Update charts
+        function updateCharts() {
+            // Revenue over time
+            const revenueByDate = {};
+            filteredData.forEach(order => {
+                revenueByDate[order.date] = (revenueByDate[order.date] || 0) + order.total;
+            });
+            const sortedDates = Object.keys(revenueByDate).sort();
+            
+            if (charts.revenue) charts.revenue.destroy();
+            charts.revenue = new Chart(document.getElementById('revenueChart'), {
+                type: 'line',
+                data: {
+                    labels: sortedDates.map(d => formatDate(d)),
+                    datasets: [{
+                        label: 'Revenue',
+                        data: sortedDates.map(d => revenueByDate[d] / 1000000),
+                        borderColor: '#208090',
+                        backgroundColor: 'rgba(32, 128, 144, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { callback: v => v + 'M' } } }
+                }
+            });
+
+            // Salesperson revenue
+            const revenueBySalesperson = {};
+            filteredData.forEach(order => {
+                revenueBySalesperson[order.salesperson] = (revenueBySalesperson[order.salesperson] || 0) + order.total;
+            });
+            
+            if (charts.salesperson) charts.salesperson.destroy();
+            charts.salesperson = new Chart(document.getElementById('salespersonChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(revenueBySalesperson),
+                    datasets: [{
+                        label: 'Revenue',
+                        data: Object.values(revenueBySalesperson).map(v => v / 1000000),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, ticks: { callback: v => v + 'M' } } }
+                }
+            });
+
+            // Status breakdown
+            const statusCount = {};
+            filteredData.forEach(order => {
+                statusCount[order.status] = (statusCount[order.status] || 0) + 1;
+            });
+            
+            if (charts.status) charts.status.destroy();
+            charts.status = new Chart(document.getElementById('statusChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(statusCount),
+                    datasets: [{
+                        data: Object.values(statusCount),
+                        backgroundColor: ['#208090', '#a84b2f']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // Top customers
+            const customerTotals = {};
+            filteredData.forEach(order => {
+                customerTotals[order.customer] = (customerTotals[order.customer] || 0) + order.total;
+            });
+            const topCustomers = Object.entries(customerTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
+            
+            if (charts.topCustomers) charts.topCustomers.destroy();
+            charts.topCustomers = new Chart(document.getElementById('topCustomersChart'), {
+                type: 'bar',
+                data: {
+                    labels: topCustomers.map(c => c[0].length > 30 ? c[0].substring(0, 30) + '...' : c[0]),
+                    datasets: [{
+                        label: 'Revenue',
+                        data: topCustomers.map(c => c[1] / 1000000),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, ticks: { callback: v => v + 'M' } } }
+                }
+            });
+        }
+
+        // Update table
+        function updateTable() {
+            const tbody = document.getElementById('ordersTableBody');
+            tbody.innerHTML = filteredData
+                .sort((a, b) => new Date(b.date) - new Date(a.date))
+                .map(order => `
+                    <tr>
+                        <td>${order.id}</td>
+                        <td>${formatDate(order.date)}</td>
+                        <td>${order.customer}</td>
+                        <td>${order.salesperson}</td>
+                        <td>${formatCurrency(order.total)}</td>
+                        <td>${order.status}</td>
+                    </tr>
+                `).join('');
+        }
+
+        // Update dashboard
+        function updateDashboard() {
+            updateKPIs();
+            updateCharts();
+            updateTable();
+        }
+
+        // Reset filters
+        function resetFilters() {
+            document.getElementById('dateFrom').value = '2025-12-01';
+            document.getElementById('dateTo').value = '2025-12-31';
+            document.getElementById('salesperson').value = '';
+            document.getElementById('customer').value = '';
+            filterData();
+        }
+
+        // Page navigation
+        document.querySelectorAll('.nav-tab').forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+                
+                e.target.classList.add('active');
+                const pageId = e.target.getAttribute('data-page');
+                document.getElementById(pageId).classList.add('active');
+                
+                // Update page-specific data
+                if (pageId === 'page2') {
+                    updatePipelinePage();
+                } else if (pageId === 'page3') {
+                    updatePerformancePage();
+                } else if (pageId === 'page4') {
+                    updateLeadQualityPage();
+                } else if (pageId === 'page5') {
+                    updateProductPage();
+                }
+            });
+        });
+
+        // Update Pipeline & Forecast Page
+        function updatePipelinePage() {
+            // Update KPIs
+            const totalPipeline = filteredLeads.reduce((sum, lead) => sum + lead.revenue, 0);
+            const wonLeads = filteredLeads.filter(lead => lead.stage === 'Won' || lead.status === 'Đạt');
+            const wonValue = wonLeads.reduce((sum, lead) => sum + lead.revenue, 0);
+            const conversionRate = filteredLeads.length > 0 ? (wonLeads.length / filteredLeads.length * 100) : 0;
+            const avgProbability = filteredLeads.length > 0 ? (filteredLeads.reduce((sum, lead) => sum + lead.probability, 0) / filteredLeads.length) : 0;
+
+            document.getElementById('kpi-pipeline-total').textContent = formatCurrency(totalPipeline);
+            document.getElementById('kpi-won-count').textContent = wonLeads.length;
+            document.getElementById('kpi-won-value').textContent = formatCurrency(wonValue);
+            document.getElementById('kpi-conversion-rate').textContent = conversionRate.toFixed(1) + '%';
+            document.getElementById('kpi-avg-probability').textContent = avgProbability.toFixed(1) + '%';
+
+            // Funnel Chart
+            const stageOrder = ['New Lead', 'Contacted', 'Quotation', 'Negotiation', 'Won'];
+            const stageCount = {};
+            stageOrder.forEach(stage => stageCount[stage] = 0);
+            filteredLeads.forEach(lead => {
+                if (stageCount.hasOwnProperty(lead.stage)) {
+                    stageCount[lead.stage]++;
+                }
+            });
+
+            if (charts.funnel) charts.funnel.destroy();
+            charts.funnel = new Chart(document.getElementById('funnelChart'), {
+                type: 'bar',
+                data: {
+                    labels: stageOrder,
+                    datasets: [{
+                        label: 'Number of Opportunities',
+                        data: stageOrder.map(stage => stageCount[stage]),
+                        backgroundColor: ['#208090', '#5a5240', '#228d8d', '#a84b2f', '#134252']
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true } }
+                }
+            });
+
+            // Stage Value Chart
+            const stageValue = {};
+            stageOrder.forEach(stage => stageValue[stage] = 0);
+            filteredLeads.forEach(lead => {
+                if (stageValue.hasOwnProperty(lead.stage)) {
+                    stageValue[lead.stage] += lead.revenue;
+                }
+            });
+
+            if (charts.stageValue) charts.stageValue.destroy();
+            charts.stageValue = new Chart(document.getElementById('stageValueChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: stageOrder,
+                    datasets: [{
+                        data: stageOrder.map(stage => stageValue[stage] / 1000000),
+                        backgroundColor: ['#208090', '#5a5240', '#228d8d', '#a84b2f', '#134252']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.label + ': ' + context.parsed + 'M';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Salesperson Pipeline Chart
+            const salespersonPipeline = {};
+            filteredLeads.forEach(lead => {
+                if (!salespersonPipeline[lead.salesperson]) {
+                    salespersonPipeline[lead.salesperson] = 0;
+                }
+                salespersonPipeline[lead.salesperson] += lead.revenue;
+            });
+
+            if (charts.salespersonPipeline) charts.salespersonPipeline.destroy();
+            charts.salespersonPipeline = new Chart(document.getElementById('salespersonPipelineChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(salespersonPipeline),
+                    datasets: [{
+                        label: 'Pipeline Value',
+                        data: Object.values(salespersonPipeline).map(v => v / 1000000),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { 
+                        x: { 
+                            beginAtZero: true,
+                            ticks: { callback: v => v + 'M' }
+                        } 
+                    }
+                }
+            });
+
+            // Leads Table
+            const tbody = document.getElementById('leadsTableBody');
+            tbody.innerHTML = filteredLeads
+                .sort((a, b) => b.revenue - a.revenue)
+                .map(lead => `
+                    <tr>
+                        <td>${lead.company || lead.opportunity}</td>
+                        <td>${lead.stage}</td>
+                        <td>${lead.probability.toFixed(1)}%</td>
+                        <td>${formatCurrency(lead.revenue)}</td>
+                        <td>${lead.salesperson}</td>
+                        <td>${lead.priority}</td>
+                        <td>${lead.status}</td>
+                    </tr>
+                `).join('');
+        }
+
+        // Update Sales Performance Page
+        function updatePerformancePage() {
+            // Calculate metrics
+            const totalRevenue = filteredData.reduce((sum, order) => sum + order.total, 0);
+            const totalOrders = filteredData.length;
+            const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+            
+            // Win/Lost from leads
+            const wonLeads = filteredLeads.filter(lead => lead.stage === 'Won' || lead.status === 'Đạt');
+            const lostLeads = filteredLeads.filter(lead => lead.stage === 'Lost');
+            const totalOpportunities = filteredLeads.length;
+            const winRate = totalOpportunities > 0 ? (wonLeads.length / totalOpportunities * 100) : 0;
+
+            // Update KPIs
+            document.getElementById('kpi-perf-revenue').textContent = formatCurrency(totalRevenue);
+            document.getElementById('kpi-win-rate').textContent = winRate.toFixed(1) + '%';
+            document.getElementById('kpi-perf-aov').textContent = formatCurrency(avgOrderValue);
+            document.getElementById('kpi-total-opportunities').textContent = totalOpportunities;
+
+            // Performance by Salesperson
+            const salespersonPerf = {};
+            
+            // Aggregate sales data
+            filteredData.forEach(order => {
+                if (!salespersonPerf[order.salesperson]) {
+                    salespersonPerf[order.salesperson] = {
+                        revenue: 0,
+                        orders: 0,
+                        won: 0,
+                        lost: 0
+                    };
+                }
+                salespersonPerf[order.salesperson].revenue += order.total;
+                salespersonPerf[order.salesperson].orders++;
+            });
+
+            // Aggregate leads data
+            filteredLeads.forEach(lead => {
+                if (!salespersonPerf[lead.salesperson]) {
+                    salespersonPerf[lead.salesperson] = {
+                        revenue: 0,
+                        orders: 0,
+                        won: 0,
+                        lost: 0
+                    };
+                }
+                if (lead.stage === 'Won' || lead.status === 'Đạt') {
+                    salespersonPerf[lead.salesperson].won++;
+                } else if (lead.stage === 'Lost') {
+                    salespersonPerf[lead.salesperson].lost++;
+                }
+            });
+
+            // Revenue Chart
+            if (charts.perfRevenue) charts.perfRevenue.destroy();
+            charts.perfRevenue = new Chart(document.getElementById('perfRevenueChart'), {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(salespersonPerf),
+                    datasets: [{
+                        label: 'Revenue',
+                        data: Object.values(salespersonPerf).map(p => p.revenue / 1000000),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { 
+                        y: { 
+                            beginAtZero: true,
+                            ticks: { callback: v => v + 'M' }
+                        } 
+                    }
+                }
+            });
+
+            // Win vs Lost Chart
+            const totalWon = Object.values(salespersonPerf).reduce((sum, p) => sum + p.won, 0);
+            const totalLost = Object.values(salespersonPerf).reduce((sum, p) => sum + p.lost, 0);
+            
+            if (charts.winLost) charts.winLost.destroy();
+            charts.winLost = new Chart(document.getElementById('winLostChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Won', 'Lost'],
+                    datasets: [{
+                        data: [totalWon, totalLost],
+                        backgroundColor: ['#228d8d', '#c0152f']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const total = totalWon + totalLost;
+                                    const percentage = total > 0 ? ((context.parsed / total) * 100).toFixed(1) : 0;
+                                    return context.label + ': ' + context.parsed + ' (' + percentage + '%)';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Performance Table
+            const perfTableBody = document.getElementById('perfTableBody');
+            perfTableBody.innerHTML = Object.entries(salespersonPerf)
+                .sort((a, b) => b[1].revenue - a[1].revenue)
+                .map(([name, perf]) => {
+                    const spWinRate = (perf.won + perf.lost) > 0 ? (perf.won / (perf.won + perf.lost) * 100).toFixed(1) : 0;
+                    return `
+                        <tr>
+                            <td>${name}</td>
+                            <td>${formatCurrency(perf.revenue)}</td>
+                            <td>${perf.orders}</td>
+                            <td>${perf.won}</td>
+                            <td>${perf.lost}</td>
+                            <td>${spWinRate}%</td>
+                        </tr>
+                    `;
+                }).join('');
+        }
+
+        // Update Lead Quality Page
+        function updateLeadQualityPage() {
+            // Calculate metrics
+            const totalLeads = filteredLeads.length;
+            const highPriorityLeads = filteredLeads.filter(lead => lead.priority === 'Rất cao');
+            const highPriorityPercent = totalLeads > 0 ? (highPriorityLeads.length / totalLeads * 100) : 0;
+            
+            const wonLeads = filteredLeads.filter(lead => lead.stage === 'Won' || lead.status === 'Đạt');
+            const conversionRate = totalLeads > 0 ? (wonLeads.length / totalLeads * 100) : 0;
+            
+            const totalLeadValue = filteredLeads.reduce((sum, lead) => sum + lead.revenue, 0);
+            const avgLeadValue = totalLeads > 0 ? totalLeadValue / totalLeads : 0;
+
+            // Update KPIs
+            document.getElementById('kpi-total-leads').textContent = totalLeads;
+            document.getElementById('kpi-high-priority').textContent = highPriorityPercent.toFixed(1) + '%';
+            document.getElementById('kpi-lead-conversion').textContent = conversionRate.toFixed(1) + '%';
+            document.getElementById('kpi-avg-lead-value').textContent = formatCurrency(avgLeadValue);
+
+            // Priority Chart
+            const priorityCount = {};
+            const priorityOrder = ['Rất cao', 'Cao', 'Phương tiện', 'Thấp'];
+            priorityOrder.forEach(p => priorityCount[p] = 0);
+            
+            filteredLeads.forEach(lead => {
+                if (priorityCount.hasOwnProperty(lead.priority)) {
+                    priorityCount[lead.priority]++;
+                }
+            });
+
+            if (charts.priority) charts.priority.destroy();
+            charts.priority = new Chart(document.getElementById('priorityChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: priorityOrder,
+                    datasets: [{
+                        data: priorityOrder.map(p => priorityCount[p]),
+                        backgroundColor: ['#c0152f', '#a84b2f', '#5a5240', '#208090']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const total = filteredLeads.length;
+                                    const percentage = total > 0 ? ((context.parsed / total) * 100).toFixed(1) : 0;
+                                    return context.label + ': ' + context.parsed + ' (' + percentage + '%)';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Company Chart (Top companies by lead value)
+            const companyValue = {};
+            filteredLeads.forEach(lead => {
+                const companyName = lead.company || lead.opportunity || 'Không rõ';
+                if (!companyValue[companyName]) {
+                    companyValue[companyName] = 0;
+                }
+                companyValue[companyName] += lead.revenue;
+            });
+
+            const topCompanies = Object.entries(companyValue)
+                .filter(([name, value]) => value > 0)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 8);
+
+            if (charts.company) charts.company.destroy();
+            charts.company = new Chart(document.getElementById('companyChart'), {
+                type: 'bar',
+                data: {
+                    labels: topCompanies.map(c => {
+                        const name = c[0];
+                        return name.length > 20 ? name.substring(0, 20) + '...' : name;
+                    }),
+                    datasets: [{
+                        label: 'Lead Value',
+                        data: topCompanies.map(c => c[1] / 1000000),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { 
+                        x: { 
+                            beginAtZero: true,
+                            ticks: { callback: v => v + 'M' }
+                        } 
+                    }
+                }
+            });
+
+            // Lead Quality Table
+            const leadQualityTableBody = document.getElementById('leadQualityTableBody');
+            leadQualityTableBody.innerHTML = filteredLeads
+                .sort((a, b) => b.revenue - a.revenue)
+                .map(lead => `
+                    <tr>
+                        <td>${lead.company || lead.opportunity || '-'}</td>
+                        <td>${lead.priority}</td>
+                        <td>${formatCurrency(lead.revenue)}</td>
+                        <td>${lead.probability.toFixed(1)}%</td>
+                        <td>${lead.salesperson}</td>
+                    </tr>
+                `).join('');
+        }
+
+        // Update Product Performance Page
+        function updateProductPage() {
+            // Calculate metrics
+            const totalProductRevenue = productsData.reduce((sum, product) => sum + (product.price * product.qty_sold), 0);
+            const totalQtySold = productsData.reduce((sum, product) => sum + product.qty_sold, 0);
+            const avgInventory = productsData.reduce((sum, product) => sum + product.inventory, 0) / productsData.length;
+            
+            // Find top selling product
+            const topProduct = [...productsData].sort((a, b) => b.qty_sold - a.qty_sold)[0];
+
+            // Update KPIs
+            document.getElementById('kpi-product-revenue').textContent = formatCurrency(totalProductRevenue);
+            document.getElementById('kpi-total-qty').textContent = totalQtySold.toLocaleString();
+            document.getElementById('kpi-top-product').textContent = topProduct ? topProduct.name : '-';
+            document.getElementById('kpi-top-product-qty').textContent = topProduct ? topProduct.qty_sold + ' SP' : '0 đơn';
+            document.getElementById('kpi-avg-inventory').textContent = Math.round(avgInventory).toLocaleString();
+
+            // Top 8 Products Chart (by quantity sold)
+            const topProducts = [...productsData]
+                .sort((a, b) => b.qty_sold - a.qty_sold)
+                .slice(0, 8);
+
+            if (charts.topProducts) charts.topProducts.destroy();
+            charts.topProducts = new Chart(document.getElementById('topProductsChart'), {
+                type: 'bar',
+                data: {
+                    labels: topProducts.map(p => {
+                        const name = p.name;
+                        return name.length > 20 ? name.substring(0, 20) + '...' : name;
+                    }),
+                    datasets: [{
+                        label: 'Quantity Sold',
+                        data: topProducts.map(p => p.qty_sold),
+                        backgroundColor: '#208090'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true } }
+                }
+            });
+
+            // Product Revenue Chart (by revenue)
+            const topRevenueProducts = [...productsData]
+                .map(p => ({...p, revenue: p.price * p.qty_sold}))
+                .sort((a, b) => b.revenue - a.revenue)
+                .slice(0, 8);
+
+            if (charts.productRevenue) charts.productRevenue.destroy();
+            charts.productRevenue = new Chart(document.getElementById('productRevenueChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: topRevenueProducts.map(p => {
+                        const name = p.name;
+                        return name.length > 20 ? name.substring(0, 20) + '...' : name;
+                    }),
+                    datasets: [{
+                        data: topRevenueProducts.map(p => p.revenue / 1000000),
+                        backgroundColor: [
+                            '#208090', '#5a5240', '#228d8d', '#a84b2f', 
+                            '#134252', '#c0152f', '#666', '#fcfcf9'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            position: 'bottom',
+                            labels: {
+                                boxWidth: 12,
+                                font: { size: 10 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.label + ': ' + context.parsed.toFixed(1) + 'M';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Products Table
+            const productsTableBody = document.getElementById('productsTableBody');
+            productsTableBody.innerHTML = productsData
+                .map(product => {
+                    const revenue = product.price * product.qty_sold;
+                    return `
+                        <tr>
+                            <td>${product.name}</td>
+                            <td>${(product.price / 1000).toFixed(0)}k</td>
+                            <td>${product.qty_sold.toLocaleString()}</td>
+                            <td>${formatCurrency(revenue)}</td>
+                            <td>${product.inventory.toLocaleString()}</td>
+                        </tr>
+                    `;
+                })
+                .sort((a, b) => {
+                    // Sort by revenue descending
+                    const revenueA = productsData.find(p => a.includes(p.name));
+                    const revenueB = productsData.find(p => b.includes(p.name));
+                    return 0; // Keep original sort from map
+                })
+                .join('');
+            
+            // Re-sort table by revenue
+            const sortedProducts = [...productsData]
+                .map(p => ({...p, revenue: p.price * p.qty_sold}))
+                .sort((a, b) => b.revenue - a.revenue);
+            
+            productsTableBody.innerHTML = sortedProducts
+                .map(product => `
+                    <tr>
+                        <td>${product.name}</td>
+                        <td>${(product.price / 1000).toFixed(0)}k</td>
+                        <td>${product.qty_sold.toLocaleString()}</td>
+                        <td>${formatCurrency(product.revenue)}</td>
+                        <td>${product.inventory.toLocaleString()}</td>
+                    </tr>
+                `).join('');
+        }
+
+        // Filter listeners
+        document.getElementById('dateFrom').addEventListener('change', filterData);
+        document.getElementById('dateTo').addEventListener('change', filterData);
+        document.getElementById('salesperson').addEventListener('change', filterData);
+        document.getElementById('customer').addEventListener('change', filterData);
+
+        // Initial load
+        updateDashboard();
+        updatePipelinePage();
+        updatePerformancePage();
+        updateLeadQualityPage();
+        updateProductPage();
+
+        // ==================== REAL-TIME ODOO CONNECTION ====================
+        
+        let odooConnector = null;
+        let isOdooMode = false;
+
+        // Initialize Odoo connector
+        async function initOdooConnection() {
+            try {
+                odooConnector = new RealtimeOdooConnector('http://localhost:5001');
+                
+                // Check API health
+                const isHealthy = await odooConnector.checkHealth();
+                updateConnectionStatus(isHealthy);
+                
+                if (isHealthy) {
+                    console.log('✅ Odoo API connection established');
+                } else {
+                    console.warn('⚠️ Odoo API not available - using demo data');
+                }
+                
+                return isHealthy;
+            } catch (error) {
+                console.error('❌ Failed to connect to Odoo API:', error);
+                updateConnectionStatus(false);
+                return false;
+            }
+        }
+
+        // Update connection status indicator
+        function updateConnectionStatus(isConnected) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            
+            if (isConnected) {
+                statusDot.className = 'status-dot connected';
+                statusText.textContent = 'Connected';
+            } else {
+                statusDot.className = 'status-dot disconnected';
+                statusText.textContent = 'Disconnected';
+            }
+        }
+
+        // Load data from Odoo
+        async function loadFromOdoo() {
+            if (!odooConnector) {
+                alert('Odoo connector not initialized. Please check the API server.');
+                return;
+            }
+
+            const loadBtn = document.getElementById('loadFromOdoo');
+            loadBtn.disabled = true;
+            loadBtn.innerHTML = '<span class="btn-icon">⏳</span> Loading...';
+
+            try {
+                // Get date filters
+                const dateFrom = document.getElementById('dateFrom').value;
+                const dateTo = document.getElementById('dateTo').value;
+
+                // Load all data from Odoo
+                const [sales, leads, products] = await Promise.all([
+                    odooConnector.loadSalesData(dateFrom, dateTo),
+                    odooConnector.loadLeadsData(),
+                    odooConnector.loadProductsData()
+                ]);
+
+                // Update global data
+                salesData = sales;
+                leadsData = leads;
+                productsData = products;
+                
+                // Update date filters to match loaded data range
+                if (sales.length > 0) {
+                    const dates = sales.map(s => s.date).sort();
+                    const minDate = dates[0];
+                    const maxDate = dates[dates.length - 1];
+                    document.getElementById('dateFrom').value = minDate;
+                    document.getElementById('dateTo').value = maxDate;
+                }
+                
+                // Refresh filtered data with new date range
+                filterData();
+
+                // Mark as Odoo mode
+                isOdooMode = true;
+
+                // Update last update time
+                const now = new Date();
+                document.getElementById('lastUpdate').textContent = 
+                    'Last update: ' + now.toLocaleTimeString();
+
+                // Refresh all pages
+                updateDashboard();
+                updatePipelinePage();
+                updatePerformancePage();
+                updateLeadQualityPage();
+                updateProductPage();
+
+                // Show success message
+                showNotification(`✅ Loaded ${sales.length} orders, ${leads.length} leads, ${products.length} products from Odoo`, 'success');
+
+                console.log('✅ Data loaded from Odoo successfully');
+
+            } catch (error) {
+                console.error('❌ Error loading data from Odoo:', error);
+                showNotification('❌ Failed to load data from Odoo: ' + error.message, 'error');
+            } finally {
+                loadBtn.disabled = false;
+                loadBtn.innerHTML = '<span class="btn-icon">🔄</span> Load from Odoo';
+            }
+        }
+
+        // Auto-refresh handler
+        function handleAutoRefresh(enabled) {
+            if (!odooConnector) {
+                console.warn('⚠️ Odoo connector not available');
+                return;
+            }
+
+            if (enabled && isOdooMode) {
+                odooConnector.startAutoRefresh(async (data) => {
+                    // Update global data
+                    salesData = data.sales;
+                    leadsData = data.leads;
+                    productsData = data.products;
+                    
+                    // Update filtered data
+                    filterData();
+
+                    // Update timestamp
+                    const now = new Date();
+                    document.getElementById('lastUpdate').textContent = 
+                        'Last update: ' + now.toLocaleTimeString();
+
+                    // Refresh current active page only
+                    const activePage = document.querySelector('.page-content.active');
+                    if (!activePage) return;
+
+                    const pageId = activePage.id;
+                    
+                    switch(pageId) {
+                        case 'overview':
+                            updateDashboard();
+                            break;
+                        case 'pipeline':
+                            updatePipelinePage();
+                            break;
+                        case 'performance':
+                            updatePerformancePage();
+                            break;
+                        case 'leadQuality':
+                            updateLeadQualityPage();
+                            break;
+                        case 'productPerformance':
+                            updateProductPage();
+                            break;
+                    }
+
+                    // Show subtle notification
+                    console.log('🔄 Dashboard auto-refreshed from Odoo');
+                }, 30); // 30 seconds
+                
+                console.log('✅ Auto-refresh enabled (30s interval)');
+            } else {
+                odooConnector.stopAutoRefresh();
+                console.log('⏸️ Auto-refresh disabled');
+            }
+        }
+
+        // Show notification
+        function showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.textContent = message;
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${type === 'success' ? '#4a9c5a' : type === 'error' ? '#e74c3c' : '#3498db'};
+                color: white;
+                padding: 15px 20px;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+                z-index: 10000;
+                animation: slideIn 0.3s ease-out;
+            `;
+
+            document.body.appendChild(notification);
+
+            // Remove after 4 seconds
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease-in';
+                setTimeout(() => notification.remove(), 300);
+            }, 4000);
+        }
+
+        // Event listeners for Odoo controls
+        document.getElementById('loadFromOdoo').addEventListener('click', loadFromOdoo);
+        
+        document.getElementById('autoRefresh').addEventListener('change', (e) => {
+            handleAutoRefresh(e.target.checked);
+        });
+
+        // Initialize connection on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            const isConnected = await initOdooConnection();
+            
+            // If connected, automatically load data from Odoo
+            if (isConnected) {
+                console.log('✅ Connected to Odoo API - Loading real-time data...');
+                
+                // Automatically load data from Odoo
+                await loadFromOdoo();
+                
+                // Start auto-refresh if checkbox is checked
+                const autoRefreshCheckbox = document.getElementById('autoRefresh');
+                if (autoRefreshCheckbox.checked) {
+                    handleAutoRefresh(true);
+                    console.log('🔄 Auto-refresh enabled (30s interval)');
+                }
+            } else {
+                console.warn('⚠️ Odoo API not available - using demo data');
+            }
+        });
+
+        // Add CSS animations
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes slideIn {
+                from {
+                    transform: translateX(400px);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+            
+            @keyframes slideOut {
+                from {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+                to {
+                    transform: translateX(400px);
+                    opacity: 0;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+
+    </script>
+</body>
+</html>
