@@ -124,4 +124,4 @@ Internal use for Truongfoods company.
 
 ---
 
-**Built with ❤️ for Group 1**
+**Stay here and be my last ❤️**
