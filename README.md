@@ -124,4 +124,4 @@ Internal use for Truongfoods company.
 
 ---
 
-**Built with ❤️ for Truongfoods.vn**
+**Built with ❤️ for Group 1**
